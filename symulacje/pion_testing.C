@@ -89,7 +89,12 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
         TH1F *class_pion_01 = new TH1F("class_pion_01", "Classified particle pion dR < 0.1", 50, 0, 1);
         TH1F *class_pion_05 = new TH1F("class_pion_05", "Classified particle pion dR < 0.05", 50, 0, 1);
         TH1F *class_pion_all = new TH1F("class_pion_all", "Classified particle pion dR < all", 50, 0, 1);
-
+        TH1F *track_pt = new TH1F("track_pt", "PT for pion particle", 100, 0, 3.5);
+        TH1F *track_eta = new TH1F("track_eta", "ETA for pion particle", 100, -2.5, 2.5);
+        TH1F *cluster_pt = new TH1F("cluster_pt", "PT for pion particle", 100, 0, 3.5);
+        TH1F *cluster_eta = new TH1F("cluster_eta", "ETA for pion particle", 100, -2.5, 2.5);
+        TH1F *cluster_lam = new TH1F("cluster_lam", "Lambda for pion particle", 100, 0, 4);
+        TH1F *cluster_lam2 = new TH1F("cluster_lam2", "Lambda2 for pion particle", 100, 0, 600);
 
         RFClassifier clf("/home/piotrek/projekt_d/klasyfikator/RFMuonElectron.onnx");
 
@@ -248,25 +253,26 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
             bool foundAnyCluster = false;
             for (size_t track_position = 0; track_position < selected_tracks.size(); ++track_position) {
                 int track_index = selected_tracks[track_position];
-                double max_pt = 0, max_lam = 0, max_lam2 = 0, max_r2 = 0, max_emProb = 0;
+                double max_pt = 0, max_lam = 0, max_lam2 = 0, max_r2 = 0, max_emProb = 0, max_eta = 0;
                 bool foundCluster = false;
 
                 //__Cluster dla pojedynczego tracka__
                 for (int j = 0; j < topo_pt->size(); ++j) {
-                    if ((*pass_sig)[j] == 0) continue;
+                    //if ((*pass_sig)[j] == 0) continue;
                     if (fabs((*topo_eta)[j]) >= 4.9) continue;
                     if ((*topo_pt)[j] <= 0.1) continue;
 
                     double dphi = TMath::ACos(cos((*phi)[track_index] - (*topo_phi)[j]));
                     double deta = (*eta)[track_index] - (*topo_eta)[j];
                     double dr = sqrt(dphi * dphi + deta * deta);
-                    if (dr < 0.8 && (!foundCluster || (*topo_pt)[j] > max_pt)) {
+                    if (dr < 1.6 && (!foundCluster || (*topo_pt)[j] > max_pt)) {
                         foundCluster = true;
                         max_pt = (*topo_pt)[j];
                         max_lam = (*topo_lambda)[j];
                         max_lam2 = (*topo_lambda2)[j];
                         max_r2 = (*topo_r2)[j];
                         max_emProb = (*topo_emProb)[j];
+                        max_eta = (*topo_eta)[j];
                     }
                 }
 
@@ -293,10 +299,20 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
                     class_pion_01->Fill(score);
                 }
 
+                if (score > 0.5) {
+                    track_pt->Fill((*pt)[track_index]);
+                    track_eta->Fill((*eta)[track_index]);
+                    cluster_pt->Fill(max_pt);
+                    cluster_eta->Fill(max_eta);
+                    cluster_lam->Fill(max_lam);
+                    cluster_lam2->Fill(max_lam2);
+                }
+
             }
 
         }
 
+        /*
         //__Rysowanie__
         TCanvas *c_r = new TCanvas("c_r","R values for each track",1200,800);
         R_values->Draw("HIST");
@@ -310,11 +326,11 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
         TCanvas *c_pt = new TCanvas("c_pt", "Differences in p_T", 1200, 800);
         pt_05->Draw("Hist");
         c_pt->Update();
-        c_pt->SaveAs("/home/piotrek/projekt_d/symulacje/ploty/pTcomp.pdf(");
+        c_pt->SaveAs("/home/piotrek/projekt_d/symulacje/ploty/pTcomp05.pdf");
         c_pt->Clear();
         pt_1->Draw("HIST");
         c_pt->Update();
-        c_pt->SaveAs("/home/piotrek/projekt_d/symulacje/ploty/pTcomp.pdf)"); 
+        c_pt->SaveAs("/home/piotrek/projekt_d/symulacje/ploty/pTcomp01.pdf"); 
 
         TCanvas *c_class = new TCanvas("c_class", "Classified particle pion", 1200, 800);
         class_pion_all->Draw("Hist");
@@ -328,7 +344,7 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
         class_pion_01->Draw("HIST");
         c_class->Update();
         c_class->SaveAs("/home/piotrek/projekt_d/symulacje/ploty/ClassifiedParticle_TestPion.pdf)"); 
-
+        */
         //__Dane__
         cout << "All tracks: " << all_tracks << endl;
         cout << "Tracks after d0: " << tracks_after_d0 << endl;
@@ -357,3 +373,18 @@ R__LOAD_LIBRARY(/home/piotrek/onnxruntime-linux-x64-1.31.1/lib/libonnxruntime.so
 
 
     }
+
+// tlo silnie zalezy od pt pary (prawdziwe dane) -> zwieksza ilosc same sign
+// mozna zwiekszyc dR powyzej 1.6 zeby topoclustry sie nie spotkaly
+// porownac kinematycznie dane rzeczywiste (same sign jak wyzej) z pionami z monte carlo
+// w tych samych binach pt i eta
+// zapytac macka o overtraining
+
+
+// ciecie na eta -2.5 do 2.5
+// jak beda duze rozbieznosci do przewazyc symulacja i porownac score
+// porownac pt i eta z monte carlo (to co juz jest) i same_sign z odpowiednimi cieciami dla danych rzeczywistych
+
+
+// dla same sign pozbyc sie ciecia pt na pare
+// i pozbyc sie ciecia na significance

@@ -6,6 +6,7 @@
 #include "TLatex.h"
 #include "TPaletteAxis.h"
 #include "TEfficiency.h"
+#include "TGraphAsymmErrors.h"
 #include "TStyle.h"
 
 #include <algorithm>
@@ -18,7 +19,10 @@ void draw(const char *input_path = "testpion_output.root",
             const char *output_dr_path = "/home/piotrek/projekt_d/symulacje/ploty/Rvalues_thresholds.pdf",
             const char *output_class_05 = "/home/piotrek/projekt_d/symulacje/ploty/ClassifiedParticle_TestPion05.pdf",
             const char *output_class_01 = "/home/piotrek/projekt_d/symulacje/ploty/ClassifiedParticle_TestPion01.pdf",
-            const char *output_class_all = "/home/piotrek/projekt_d/symulacje/ploty/ClassifiedParticle_TestPionALL.pdf")
+            const char *output_class_all = "/home/piotrek/projekt_d/symulacje/ploty/ClassifiedParticle_TestPionALL.pdf",
+            const char *efficiency_input_path = "simulation_output.root",
+            const char *output_efficiency_pt = "/home/piotrek/projekt_d/symulacje/ploty/ClusterEfficiency_vs_pt.pdf",
+            const char *output_efficiency_eta = "/home/piotrek/projekt_d/symulacje/ploty/ClusterEfficiency_vs_eta.pdf")
 {
     TFile input(input_path, "READ");
     if (input.IsZombie()) {
@@ -223,4 +227,67 @@ void draw(const char *input_path = "testpion_output.root",
 
     canvas2.Update();
     canvas2.SaveAs(output_dr_path);
+
+    TFile efficiency_input(efficiency_input_path, "READ");
+    if (efficiency_input.IsZombie()) {
+        std::cerr << "Cannot open efficiency ROOT input file: "
+                  << efficiency_input_path << std::endl;
+        return;
+    }
+
+    TEfficiency *efficiency_pt = nullptr;
+    TEfficiency *efficiency_eta = nullptr;
+    efficiency_input.GetObject("cluster_efficiency_vs_pt", efficiency_pt);
+    efficiency_input.GetObject("cluster_efficiency_vs_eta", efficiency_eta);
+    if (!efficiency_pt || !efficiency_eta) {
+        std::cerr << "Missing cluster efficiency objects in "
+                  << efficiency_input_path << std::endl;
+        return;
+    }
+
+    auto draw_efficiency = [](TEfficiency *efficiency, const char *canvas_name,
+                              const char *title, const char *output_file) {
+        efficiency->SetTitle(title);
+        efficiency->SetMarkerStyle(20);
+        efficiency->SetMarkerSize(0.9);
+        efficiency->SetMarkerColor(kAzure + 2);
+        efficiency->SetLineColor(kAzure + 2);
+
+        TCanvas efficiency_canvas(canvas_name, title, 1200, 800);
+        efficiency_canvas.SetLeftMargin(0.13);
+        efficiency_canvas.SetBottomMargin(0.14);
+        efficiency_canvas.SetTopMargin(0.08);
+        efficiency_canvas.SetRightMargin(0.06);
+        efficiency_canvas.SetTicks(1, 1);
+        efficiency_canvas.SetGridy();
+        efficiency->Draw("AP");
+        efficiency_canvas.Update();
+
+        TGraphAsymmErrors *graph = efficiency->GetPaintedGraph();
+        if (!graph) {
+            std::cerr << "Cannot draw efficiency graph: " << title << std::endl;
+            return;
+        }
+        graph->SetMinimum(0.0);
+        graph->SetMaximum(1.05);
+        graph->GetXaxis()->SetLabelFont(42);
+        graph->GetYaxis()->SetLabelFont(42);
+        graph->GetXaxis()->SetTitleFont(42);
+        graph->GetYaxis()->SetTitleFont(42);
+        graph->GetXaxis()->SetLabelSize(0.03);
+        graph->GetYaxis()->SetLabelSize(0.03);
+        graph->GetXaxis()->SetTitleSize(0.035);
+        graph->GetYaxis()->SetTitleSize(0.035);
+        graph->GetYaxis()->SetTitleOffset(1.45);
+        efficiency_canvas.Modified();
+        efficiency_canvas.Update();
+        efficiency_canvas.SaveAs(output_file);
+    };
+
+    draw_efficiency(efficiency_pt, "cluster_efficiency_vs_pt",
+                    "Cluster association efficiency vs truth p_{T};Truth p_{T} [GeV];Efficiency",
+                    output_efficiency_pt);
+    draw_efficiency(efficiency_eta, "cluster_efficiency_vs_eta",
+                    "Cluster association efficiency vs truth #eta;Truth #eta;Efficiency",
+                    output_efficiency_eta);
 }
